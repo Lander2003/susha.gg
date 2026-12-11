@@ -506,6 +506,50 @@
   font-size: 0.78rem;
 }
 
+.match-filters {
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8f9fb;
+}
+
+.match-filter-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+.match-filter-controls label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.match-filter-controls select,
+.match-filter-clear {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid #cdd3dc;
+  border-radius: 4px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.match-filter-clear { color: var(--blue-dark); cursor: pointer; }
+.match-filter-clear:disabled { color: var(--muted); cursor: default; opacity: 0.65; }
+.match-filter-controls :is(select, button):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.match-filters p { margin: 11px 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
+.match-filter-empty { padding: 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); line-height: 1.5; }
+
 .match-card-header {
   margin-bottom: 12px;
   overflow: hidden;
