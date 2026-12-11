@@ -105,7 +105,7 @@ export async function getMatchDetails({
   return match;
 }
 
-function simplifyParticipant(
+export function simplifyParticipant(
   participant: RiotMatch["info"]["participants"][number]
 ): MatchPlayer {
   return {

@@ -168,7 +168,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 
         <RankedSoloCard rankedSolo={playerData.rankedSolo}/>
         <button className="meta-entry" type="button" onClick={() => setActiveView("meta")}>
-          <span><span className="section-label">Personal Meta</span>Find your strongest picks and next improvement goal.</span>
+          <span><span className="section-label">Personal Meta</span>Explore your results and find games to review.</span>
           <strong>{metaStatus === "loading" ? "Analyzing…" : metaStatus === "ready" ? "Ready" : metaStatus === "partial" ? "Continue" : "Explore"}<span aria-hidden="true">→</span></strong>
         </button>
       </div>
@@ -292,7 +292,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 </div>
         </div>
         <div className="result-view-content" hidden={activeView !== "meta"}>
-          <PersonalMeta puuid={playerData.puuid} region={playerData.region} onStatusChange={setMetaStatus} />
+          <PersonalMeta puuid={playerData.puuid} region={playerData.region} onStatusChange={setMetaStatus} onPlayerClick={searchMatchPlayer} />
         </div>
       </div>
     </div>
