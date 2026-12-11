@@ -23,6 +23,10 @@ function getQueueLabel(queueId: number) {
   return `Queue ${queueId}`;
 }
 
+function getRoleLabel(role: string) {
+  return ({ TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "Bot", UTILITY: "Support" } as Record<string, string>)[role] ?? (role || "Unknown");
+}
+
 type TeamProps = {
   title: string;
   players: MatchPlayer[];
@@ -91,6 +95,10 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [activeView, setActiveView] = useState<"matches" | "meta">("matches");
   const [metaStatus, setMetaStatus] = useState<MetaLoadStatus>("idle");
+  const [queue, setQueue] = useState("");
+  const [champion, setChampion] = useState("");
+  const [role, setRole] = useState("");
+  const [result, setResult] = useState("");
   async function searchMatchPlayer(
   gameName: string,
   gameTag: string
@@ -132,6 +140,20 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
   if (!playerData) {
     return null;
   }
+  const matches = playerData.simplifiedMatches;
+  const queues = [...new Set(matches.map(match => match.queueId))].sort((a, b) => a - b);
+  const champions = [...new Set(matches.map(match => match.searchedPlayer.champion))].sort((a, b) => a.localeCompare(b));
+  const roles = [...new Set(matches.map(match => match.searchedPlayer.role || "UNKNOWN"))].sort((a, b) => getRoleLabel(a).localeCompare(getRoleLabel(b)));
+  const visibleMatches = matches.filter(match =>
+    (!queue || String(match.queueId) === queue) &&
+    (!champion || match.searchedPlayer.champion === champion) &&
+    (!role || (match.searchedPlayer.role || "UNKNOWN") === role) &&
+    (!result || (result === "win") === match.searchedPlayer.win)
+  );
+  const hasFilters = Boolean(queue || champion || role || result);
+  function clearFilters() {
+    setQueue(""); setChampion(""); setRole(""); setResult("");
+  }
   return (
     <div className="content-container">
       <div className="player-info">
@@ -166,7 +188,19 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
           </div>
           <span>{playerData.simplifiedMatches.length} loaded</span>
         </div>
-  {playerData.simplifiedMatches.map((match) => {
+        {matches.length > 0 && <div className="match-filters" aria-label="Match history filters">
+          <div className="match-filter-controls">
+            <label>Queue<select value={queue} onChange={event => setQueue(event.target.value)}><option value="">All queues</option>{queues.map(id => <option value={id} key={id}>{getQueueLabel(id)}</option>)}</select></label>
+            <label>Champion<select value={champion} onChange={event => setChampion(event.target.value)}><option value="">All champions</option>{champions.map(name => <option value={name} key={name}>{name}</option>)}</select></label>
+            <label>Role<select value={role} onChange={event => setRole(event.target.value)}><option value="">All roles</option>{roles.map(name => <option value={name} key={name}>{name === "UNKNOWN" ? "Unknown" : getRoleLabel(name)}</option>)}</select></label>
+            <label>Result<select value={result} onChange={event => setResult(event.target.value)}><option value="">All results</option><option value="win">Victory</option><option value="loss">Defeat</option></select></label>
+            <button type="button" className="match-filter-clear" onClick={clearFilters} disabled={!hasFilters}>Clear filters</button>
+          </div>
+          <p role="status">Showing {visibleMatches.length} of {matches.length} loaded matches. Filters apply to loaded matches only.</p>
+        </div>}
+  {matches.length === 0 && <p className="match-filter-empty">No matches found for this player.</p>}
+  {matches.length > 0 && visibleMatches.length === 0 && <p className="match-filter-empty">No loaded matches match these filters. {playerData.pagination.hasMore ? "Try loading more matches or clearing the filters." : "Try clearing the filters."}</p>}
+  {visibleMatches.map((match) => {
     const searchedPlayer = match.searchedPlayer;
 
     const imageLink =
