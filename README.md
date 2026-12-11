@@ -26,7 +26,9 @@ The application is public and read-only. It does not currently have user account
 
 - Search players by Riot ID and region
 - Display ranked Solo/Duo tier, division, LP, wins, losses, games, and win rate
+- Show the player's profile icon and summoner level, a compact Ranked Flex summary, and recent Solo/Duo results among loaded matches
 - View paginated recent match history with champion, queue, role, KDA, CS, and duration
+- See each player's end-of-game items, summoner spells and runes, plus damage and CS/min in expanded match details
 - Distinguish victories and defeats with restrained result styling
 - Expand a match to inspect both teams and participant statistics
 - Search for another player directly from an expanded match
@@ -128,6 +130,10 @@ Express API (Render)
 ```
 
 The frontend uses `VITE_API_URL` as the backend base URL. API clients parse JSON, preserve API error messages, and validate successful responses with route-specific Zod schemas before the data enters React state. Personal Meta uses an abortable client so changing profiles can cancel browser-side analysis work.
+
+Player lookups use the existing League API response for Solo/Duo and Flex. An additional Summoner API request retrieves the profile icon and level; successful results are cached for 15 minutes, concurrent lookups are shared, and failures are cached for at least 30 seconds (longer for a Riot rate-limit cooldown). Profile lookup failures do not prevent rank and match data from loading. Recent form uses up to five Solo/Duo results from the currently loaded match history and does not fetch additional matches.
+
+Match builds show the inventory at the end of the game, not purchase order. The browser resolves champion, item, spell and rune assets using Data Dragon's most recent version for the match's patch, falling back to the latest available version when necessary. Static metadata is shared by patch in the browser; missing data is shown as unavailable. Expanding a match uses the participant data already included in the response and makes no additional Riot Match API request.
 
 The backend treats Riot responses as unknown data and validates them before transforming them. The Riot API key is stored only in the backend environment and is never sent to the browser.
 

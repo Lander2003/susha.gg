@@ -15,12 +15,18 @@ export const matchPlayerSchema = z.object({
   role: z.string(),
   teamId: z.number().int(),
   cs: nonNegativeInteger,
+  items: z.array(nonNegativeInteger.nullable()).length(7).optional(),
+  spells: z.array(nonNegativeInteger.nullable()).length(2).optional(),
+  runes: z.object({ primaryStyle: nonNegativeInteger.nullable(), secondaryStyle: nonNegativeInteger.nullable(), primary: z.array(nonNegativeInteger), secondary: z.array(nonNegativeInteger), shards: z.array(nonNegativeInteger) }).nullable().optional(),
+  damage: nonNegativeInteger.nullable().optional(),
 });
 
 const simplifiedMatchSchema = z.object({
   matchId: z.string(),
   duration: nonNegativeInteger,
   queueId: z.number().int(),
+  playedAt: nonNegativeInteger.nullable().optional(),
+  gameVersion: z.string().nullable().optional(),
   searchedPlayer: matchPlayerSchema,
   players: z.array(matchPlayerSchema),
 });
@@ -32,21 +38,19 @@ const paginationSchema = z.object({
   hasMore: z.boolean(),
 });
 
+const rankedEntrySchema = z.object({
+  tier: z.string(), rank: z.string(), lp: nonNegativeInteger,
+  wins: nonNegativeInteger, losses: nonNegativeInteger, totalGames: nonNegativeInteger,
+});
+
 export const playerResponseSchema = z.object({
   puuid: z.string(),
   gameName: z.string(),
   gameTag: z.string(),
   region: regionSchema,
-  rankedSolo: z
-    .object({
-      tier: z.string(),
-      rank: z.string(),
-      lp: nonNegativeInteger,
-      wins: nonNegativeInteger,
-      losses: nonNegativeInteger,
-      totalGames: nonNegativeInteger,
-    })
-    .nullable(),
+  rankedSolo: rankedEntrySchema.nullable(),
+  rankedFlex: rankedEntrySchema.nullable().optional(),
+  profile: z.object({ profileIconId: nonNegativeInteger, summonerLevel: nonNegativeInteger }).nullable().optional(),
   simplifiedMatches: z.array(simplifiedMatchSchema),
   pagination: paginationSchema,
 });

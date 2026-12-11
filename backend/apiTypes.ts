@@ -10,12 +10,18 @@ export type MatchPlayer = {
   role: string;
   teamId: number;
   cs: number;
+  items?: (number | null)[];
+  spells?: (number | null)[];
+  runes?: { primaryStyle: number | null; secondaryStyle: number | null; primary: number[]; secondary: number[]; shards: number[] } | null;
+  damage?: number | null;
 };
 
 export type SimplifiedMatch = {
   matchId: string;
   duration: number;
   queueId: number;
+  playedAt?: number | null;
+  gameVersion?: string | null;
   searchedPlayer: MatchPlayer;
   players: MatchPlayer[];
 };
@@ -27,19 +33,23 @@ export type Pagination = {
   hasMore: boolean;
 };
 
+export type RankedEntry = {
+  tier: string;
+  rank: string;
+  lp: number;
+  wins: number;
+  losses: number;
+  totalGames: number;
+};
+
 export type PlayerResponse = {
   puuid: string;
   gameName: string;
   gameTag: string;
   region: string;
-  rankedSolo: {
-    tier: string;
-    rank: string;
-    lp: number;
-    wins: number;
-    losses: number;
-    totalGames: number;
-  } | null;
+  rankedSolo: RankedEntry | null;
+  rankedFlex: RankedEntry | null;
+  profile: { profileIconId: number; summonerLevel: number } | null;
   simplifiedMatches: SimplifiedMatch[];
   pagination: Pagination;
 };
