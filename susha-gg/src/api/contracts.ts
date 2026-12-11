@@ -3,7 +3,7 @@ import { z } from "zod";
 const nonNegativeInteger = z.number().int().nonnegative();
 const regionSchema = z.enum(["NA", "BR", "OCE", "EUNE", "EUW", "KR"]);
 
-const matchPlayerSchema = z.object({
+export const matchPlayerSchema = z.object({
   puuid: z.string(),
   gameName: z.string(),
   gameTag: z.string(),

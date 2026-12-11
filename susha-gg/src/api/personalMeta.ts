@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { matchPlayerSchema } from "./contracts";
 
 const numberOrNull = z.number().finite().nullable();
 const stats = z.object({
@@ -10,13 +11,13 @@ const stats = z.object({
 const reportSchema = z.object({
   overall: stats, recent: stats, previous: stats,
   roles: z.array(stats.extend({ role: z.string() })),
-  champions: z.array(stats.extend({ champion: z.string(), role: z.string(), recent: stats, previous: stats,
-    assessment: z.enum(["Too early to judge", "Needs review", "Core candidate", "Promising", "Building evidence"]),
-  })),
+  champions: z.array(stats.extend({ champion: z.string(), role: z.string(), recent: stats, previous: stats })),
   primaryRole: z.string().nullable(),
-  pool: z.array(z.object({ champion: z.string(), role: z.string(), label: z.string(), evidence: z.string() })),
-  insights: z.array(z.object({ title: z.string(), evidence: z.string(), action: z.string() })),
   patches: z.array(z.string()), scanned: z.number().int().min(0).max(50), excluded: z.number().int().nonnegative(),
+  games: z.array(z.object({ matchId: z.string(), champion: z.string(), role: z.string(), win: z.boolean(),
+    kills: z.number().int().nonnegative(), deaths: z.number().int().nonnegative(), assists: z.number().int().nonnegative(),
+    minutes: z.number().positive(), cs: z.number().int().nonnegative(), playedAt: z.number().nonnegative().nullable(),
+    players: z.array(matchPlayerSchema) })).max(50),
   available: z.number().int().min(0).max(50), nextCount: z.number().int().min(10).max(50).nullable(),
   generatedAt: z.string(), region: z.string(), days: z.number(),
 });

@@ -13,16 +13,16 @@ const games = (count: number, overrides: Partial<AnalysisGame> = {}) => Array.fr
 test("empty and zero-death samples never produce NaN, Infinity or invented picks", () => {
   const empty = analyzeGames([]);
   assert.equal(empty.overall.winRate, null);
-  assert.deepEqual(empty.pool, []);
+  assert.deepEqual(empty.champions, []);
+  assert.deepEqual(empty.games, []);
   assert.equal(summarize(games(3, { deaths: 0, vision: null })).kda, null);
   assert.equal(summarize(games(3, { vision: null })).visionPerMinute, null);
 });
 
-test("two lucky games cannot replace an established pick; champion roles stay separate", () => {
+test("champion roles stay separate regardless of results or sample size", () => {
   const report = analyzeGames([...games(2, { champion: "Zed" }), ...games(12), ...games(5, { role: "UTILITY" })]);
-  assert.equal(report.pool[0].champion, "Ahri");
   assert.equal(report.champions.filter(c => c.champion === "Ahri").length, 2);
-  assert.equal(report.champions.find(c => c.champion === "Zed")?.assessment, "Too early to judge");
+  assert.equal(report.champions.find(c => c.champion === "Zed")?.games, 2);
 });
 
 test("recent and previous observations are disjoint", () => {
@@ -32,28 +32,14 @@ test("recent and previous observations are disjoint", () => {
   assert.equal(report.overall.winRate, 40);
 });
 
-test("supports never receive farming targets", () => {
-  const report = analyzeGames([...games(20, { role: "UTILITY", cs: 10 }), ...games(30, { role: "UTILITY", cs: 100 })]);
-  assert.ok(!report.insights.some(i => i.title.includes("farming")));
-});
-
-test("matched champion and role declines produce evidence-based review prompts", () => {
-  const report = analyzeGames([...games(20, { cs: 150, deaths: 4 }), ...games(30)]);
-  assert.ok(report.insights.some(i => i.title === "Your farming has dropped on Ahri"));
-  assert.ok(report.insights.some(i => i.title === "You are dying more often on Ahri"));
-});
-
-test("changing champions does not invent a personal farming decline", () => {
-  const report = analyzeGames([...games(20, { champion: "Zed", cs: 150 }), ...games(30)]);
-  assert.ok(!report.insights.some(i => i.title.includes("farming")));
-});
-
-test("review label requires a same-role comparison and enough matches", () => {
-  const report = analyzeGames([...games(10, { champion: "Zed", win: false }), ...games(20)]);
-  assert.equal(report.champions.find(c => c.champion === "Zed")?.assessment, "Needs review");
-  const alone = analyzeGames(games(10, { win: false }));
-  assert.notEqual(alone.champions[0].assessment, "Needs review");
-  assert.deepEqual(alone.pool, [], "A familiar losing pick is not automatically a recommendation");
+test("comparisons and review games preserve selected champion, role and original order", () => {
+  const report = analyzeGames([...games(5, { champion: "Zed", win: false }), ...games(15), ...games(5, { champion: "Zed", role: "UTILITY" }), ...games(5, { champion: "Zed", win: false, deaths: 8 })]);
+  const zed = report.champions.find(c => c.champion === "Zed" && c.role === "MIDDLE")!;
+  assert.equal(zed.recent.games, 5);
+  assert.equal(zed.previous.games, 5);
+  assert.equal(zed.previous.deathsPerGame, 8);
+  assert.equal(report.games[0].champion, "Zed");
+  assert.equal(report.games[20].role, "UTILITY");
 });
 
 test("analysis parameters reject unsupported sizes, array queries and regions", () => {
@@ -77,6 +63,10 @@ test("cached match details are reused, non-ranked/remakes excluded, cold request
   assert.equal(first.scanned, 10);
   assert.equal(first.excluded, 3);
   assert.equal(first.overall.games, 7);
+  assert.equal(first.games.length, 7);
+  assert.equal(first.games[0].matchId, "META_3");
+  assert.equal(first.games[0].players[0].puuid, puuid);
+  assert.equal(first.games[0].playedAt, null);
   assert.equal(first.nextCount, 20);
   assert.equal(first.overall.visionPerMinute, null);
   const final = await getPersonalMeta(puuid, "EUW", "europe", 20, fetcher);

@@ -37,19 +37,19 @@ The application is public and read-only. It does not currently have user account
 - Handle Riot not-found, authentication, rate-limit, network, and malformed-payload failures separately
 - Protect the backend with CORS, Helmet, request limits, and route-specific rate limiting
 - Responsive layouts for desktop, tablet, and mobile
-- On-demand Personal Meta: ranked statistics, evidence-based focus picks, and a deterministic improvement plan
+- On-demand Personal Meta: champion-by-role statistics, comparisons, and games to review
 
 ## Personal Meta
 
-After a player search, select **Analyze my ranked games**. The three views are:
+After a player search, open **Personal Meta** and select **Analyze my ranked games**. Choose a role and champion from the analyzed sample. The three views are:
 
-- **Personal Meta:** a focus pick and familiar alternative from the player's most-played role, plus promising picks and picks needing review.
-- **Statistics:** champion-by-role and role breakdowns, win rate, KDA, CS/min, kill participation, vision/min, damage/min and gold/min.
-- **Improvement plan:** up to three evidence-based review prompts and a suggested next-10-game experiment.
+- **Overview:** the selected champion's results and sample size, with a warning for small samples.
+- **Statistics:** champion-by-role results, win rate, KDA, CS/min and kill participation.
+- **Improvement plan:** recent-versus-earlier comparisons and up to three games to review, with expandable team results.
 
 The backend examines up to 50 Solo/Duo (queue 420) matches from the last 90 days. Results arrive in batches of 10; exclusions may leave fewer than 50 eligible games. Non-Solo/Duo matches, games shorter than five minutes, early-surrender flags, and matches missing the requested participant are excluded. The latest 20 eligible matches and the preceding matches are separate comparison windows. Reports display sample sizes, patch coverage, exclusions and generation time.
 
-There is no generative AI, model key or new paid service. Recommendations are deterministic and explained in the UI. Focus picks need at least 10 champion-role games and are ordered by `(wins + 5) / (games + 10)`; this is a small-sample adjustment, not an MMR or win-probability estimate. Review labels also require enough same-role comparison games. Farming/death prompts compare the same champion and role across separate windows, with at least five observations in each. Supports do not receive farming targets. Missing optional metrics remain unavailable rather than becoming zero.
+There is no generative AI, model key or new paid service. The UI compares the selected champion and role across separate windows, with at least five observations in each. It flags a rise of at least one death per game or a decline of at least 0.7 CS/min as a prompt to investigate; supports do not receive farming prompts. When a pattern is flagged, review games are selected from the recent comparison group by deaths or CS/min; otherwise the most recent games on that champion and role are shown. Match summaries and teams come from the already fetched analysis data, so selecting a champion or opening a review game does not request more Riot data. Missing optional metrics remain unavailable rather than becoming zero.
 
 These observations cannot prove causes, assess laning phases from final totals, or guarantee wins. This version uses recent ranked history, not lifetime mastery or season-wide champion totals. Match timelines, mastery context and new-champion recommendations remain future extensions.
 
@@ -59,7 +59,7 @@ These observations cannot prove causes, assess laning phases from final totals, 
 /personal-meta?puuid=PLAYER_PUUID&region=EUW&count=10
 ```
 
-`count` accepts 10, 20, 30, 40 or 50. Follow the returned `nextCount` until it is null. Cold requests are limited to the first batch even when a larger count is requested. The response includes `overall`, `recent`, `previous`, `roles`, `champions`, `pool`, `insights` and coverage metadata.
+`count` accepts 10, 20, 30, 40 or 50. Follow the returned `nextCount` until it is null. Cold requests are limited to the first batch even when a larger count is requested. The response includes `overall`, `recent`, `previous`, `roles`, `champions`, ordered `games` with team summaries, and coverage metadata. Legacy `pool` and `insights` fields are empty while older clients transition to the new view.
 
 Match details reuse the existing cache. Analysis reports and ranked match-ID lists are cached for 15 minutes. Only one uncached analysis runs at a time per backend process; identical requests share work, while other analysis requests receive 429 with Retry-After. Analysis upstream calls are spaced by at least 1.4 seconds and pause after a Riot 429. The frontend preserves completed batches on error and lets the user continue manually. No automatic retry loop runs after errors. The endpoint allows 30 requests per 15 minutes per IP.
 

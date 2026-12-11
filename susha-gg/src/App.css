@@ -1281,6 +1281,20 @@
 .meta-rules { padding-top: 14px; border-top: 1px solid var(--line); margin-top: 20px; }
 .meta-rules summary { cursor: pointer; color: var(--blue-dark); }
 .meta-empty { padding: 20px; background: #f8f9fa; line-height: 1.6; }
+.meta-selection { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.meta-selection label { display: grid; flex: 1 1 180px; gap: 5px; color: var(--muted); font-size: 0.78rem; font-weight: 700; }
+.meta-selection select { width: 100%; min-width: 0; min-height: 40px; padding: 8px; border: 1px solid #cdd3dc; border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }
+.meta-selection select:focus-visible, .meta-review-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.meta-selected-stats { margin-top: 16px; }
+.meta-comparison p { line-height: 1.6; }
+.meta-review { margin-top: 26px; }
+.meta-review-game { margin: 10px 0; border: 1px solid var(--line); border-left: 4px solid var(--loss); border-radius: 6px; }
+.meta-review-game.is-win { border-left-color: var(--win); }
+.meta-review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; padding: 14px; }
+.meta-review-summary > div { display: grid; gap: 4px; }
+.meta-review-summary span { color: var(--muted); font-size: 0.75rem; }
+.meta-review-toggle { margin-left: auto; padding: 8px 10px; border: 1px solid #cdd3dc; border-radius: 4px; background: #fff; color: var(--blue-dark); cursor: pointer; }
+.meta-review-game .match-players { border-top: 1px solid var(--line); }
 @media (max-width: 720px) {
   .personal-meta { padding: 18px; }
   .meta-heading { align-items: flex-start; flex-direction: column; }

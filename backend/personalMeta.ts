@@ -1,6 +1,7 @@
 import { getFromCache, setCache } from "./cache.js";
 import { RiotApiError, type RiotOperation } from "./errors.js";
-import { getMatchDetails } from "./getSimplifiedMatches.js";
+import { getMatchDetails, simplifyParticipant } from "./getSimplifiedMatches.js";
+import type { MatchPlayer } from "./apiTypes.js";
 import { parseRiotPayload, riotMatchIdsSchema, type Region } from "./schemas.js";
 
 export type AnalysisGame = {
@@ -8,6 +9,7 @@ export type AnalysisGame = {
   kills: number; deaths: number; assists: number; minutes: number; cs: number;
   killParticipation: number | null; vision: number | null;
   damage: number | null; gold: number | null; patch: string;
+  playedAt?: number | null; players?: MatchPlayer[];
 };
 const round = (value: number) => Math.round(value * 10) / 10;
 const mean = (values: number[]) => values.length ? round(values.reduce((a, b) => a + b, 0) / values.length) : null;
@@ -29,9 +31,6 @@ export function summarize(games: AnalysisGame[]) {
   };
 }
 
-type Insight = { title: string; evidence: string; action: string };
-const roleName = (role: string) => ({ TOP: "top", JUNGLE: "jungle", MIDDLE: "mid", BOTTOM: "bot", UTILITY: "support" }[role] ?? "unknown role");
-
 // Inputs are newest first. Recent and previous windows never overlap.
 export function analyzeGames(games: AnalysisGame[]) {
   const overall = summarize(games);
@@ -45,63 +44,21 @@ export function analyzeGames(games: AnalysisGame[]) {
     const matches = games.filter(g => `${g.champion}:${g.role}` === key);
     const first = matches[0];
     const stats = summarize(matches);
-    const baseline = games.filter(g => g.role === first.role && g.champion !== first.champion);
-    const baselineRate = summarize(baseline).winRate;
-    // Shrink small samples toward 50%; this is an ordering heuristic, not a skill rating.
-    const adjustedRate = (stats.wins + 5) / (stats.games + 10);
-    const needsReview = stats.games >= 10 && baseline.length >= 10 &&
-      stats.winRate! <= 40 && baselineRate! - stats.winRate! >= 10;
-    const assessment = stats.games < 5 ? "Too early to judge" : needsReview ? "Needs review" :
-      stats.games >= 10 && adjustedRate >= 0.55 ? "Core candidate" :
-      stats.games < 10 && adjustedRate >= 0.55 ? "Promising" : "Building evidence";
     return { champion: first.champion, role: first.role, ...stats,
       recent: summarize(games.slice(0, 20).filter(g => `${g.champion}:${g.role}` === key)),
       previous: summarize(games.slice(20).filter(g => `${g.champion}:${g.role}` === key)),
-      assessment, adjustedRate,
+      // Legacy clients require an assessment, but should not receive a best-pick verdict.
+      assessment: "Building evidence" as const,
     };
   }).sort((a, b) => b.games - a.games || a.champion.localeCompare(b.champion));
 
   const primaryRole = roles.find(r => r.role !== "UNKNOWN")?.role ?? null;
-  const candidates = champions.filter(c => c.role === primaryRole && c.assessment === "Core candidate")
-    .sort((a, b) => b.adjustedRate - a.adjustedRate || b.games - a.games || a.champion.localeCompare(b.champion));
-  const pool = candidates.slice(0, 2).map((c, index) => ({
-    champion: c.champion, role: c.role,
-    label: index === 0 ? "Strongest established pick" : "Second established pick",
-    evidence: `${c.winRate}% win rate across ${c.games} ${roleName(c.role)} games (${c.wins} wins and ${c.losses} losses). ${index === 0 ? "This is your strongest result among the established picks in your most-played role." : "This is your next strongest established option in your most-played role."}`,
-  }));
-  const insights: Insight[] = [];
-  const recentRole = games.slice(0, 20).filter(g => g.role === primaryRole);
-  const previousRole = games.slice(20).filter(g => g.role === primaryRole);
-  if (primaryRole && recentRole.length >= 5 && previousRole.length >= 5) {
-    // Match champion composition to avoid attributing a champion switch to deteriorating habits.
-    const focus = candidates[0];
-    const current = recentRole.filter(g => g.champion === focus?.champion);
-    const before = previousRole.filter(g => g.champion === focus?.champion);
-    if (focus && current.length >= 5 && before.length >= 5) {
-      const a = summarize(current), b = summarize(before);
-      if (primaryRole !== "UTILITY" && b.csPerMinute! - a.csPerMinute! >= 0.7) {
-        insights.push({ title: `Your farming has dropped on ${focus.champion}`,
-          evidence: `You averaged ${a.csPerMinute} CS per minute in your latest ${a.games} ${roleName(primaryRole)} games on ${focus.champion}, down from ${b.csPerMinute} across the previous ${b.games}.`,
-          action: "Review one or two replays for missed minion waves, poor recall timing or time spent away from farm. In your next 10 games on this pick, try to return to your earlier CS rate." });
-      }
-      if (a.deathsPerGame! - b.deathsPerGame! >= 1) insights.push({ title: `You are dying more often on ${focus.champion}`,
-        evidence: `You averaged ${a.deathsPerGame} deaths in your latest ${a.games} ${roleName(primaryRole)} games on ${focus.champion}, compared with ${b.deathsPerGame} across the previous ${b.games}.`,
-        action: "Review one avoidable death from each game and look for a repeated decision, such as fighting without vision or staying too long. Check this number again after 10 games." });
-    }
-  }
-  const review = champions.find(c => c.assessment === "Needs review");
-  if (review) insights.push({ title: `${review.champion} is underperforming for you`,
-    evidence: `You have a ${review.winRate}% win rate across ${review.games} ${roleName(review.role)} games on ${review.champion} (${review.wins} wins and ${review.losses} losses). That is at least 10 percentage points below your other ${roleName(review.role)} picks with a meaningful sample.`,
-    action: `Review a few ${review.champion} losses before making it a ranked priority. Consider using a stronger established pick while you work out what is going wrong.` });
-  if (pool.length) insights.push({ title: `Use ${pool[0].champion} as your next focus pick`,
-    evidence: pool[0].evidence,
-    action: `When the role and draft suit it, prioritize ${pool[0].champion} over your less successful picks for the next 10 ranked games. Then run the analysis again to see whether the result holds.` });
-  if (!insights.length) insights.push({ title: "Play more games before changing your champion pool",
-    evidence: `We analyzed ${games.length} eligible matches, but no champion-role combination has enough positive evidence to recommend confidently yet.`,
-    action: "Keep playing a familiar champion in your main role. Once you reach at least 10 games on that combination, the analysis can make a more useful comparison." });
-  return { overall, recent, previous, roles, champions: champions.map(({ adjustedRate: _rate, ...c }) => c),
-    primaryRole, pool, insights: insights.slice(0, 3),
+  return { overall, recent, previous, roles, champions,
+    primaryRole, pool: [], insights: [],
     patches: [...new Set(games.map(g => g.patch))],
+    games: games.map(g => ({ matchId: g.matchId, champion: g.champion, role: g.role, win: g.win,
+      kills: g.kills, deaths: g.deaths, assists: g.assists, minutes: g.minutes, cs: g.cs,
+      playedAt: g.playedAt ?? null, players: g.players ?? [] })),
   };
 }
 
@@ -165,6 +122,7 @@ export async function getPersonalMeta(puuid: string, region: Region, routingRegi
         killParticipation: teamKills ? Math.min(100, (p.kills + p.assists) / teamKills * 100) : null,
         vision: p.visionScore ?? null, damage: p.totalDamageDealtToChampions ?? null,
         gold: p.goldEarned ?? null, patch: match.info.gameVersion?.split(".").slice(0, 2).join(".") || "Unknown",
+        playedAt: match.info.gameCreation ?? null, players: match.info.participants.map(simplifyParticipant),
       });
     }
     const report = { ...analyzeGames(games), scanned: selected.length, excluded: selected.length - games.length,
