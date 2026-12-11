@@ -5,6 +5,7 @@ import RankedSoloCard from "./RankedSoloCard";
 import PersonalMeta, { type MetaLoadStatus } from "./PersonalMeta";
 import { ChampionIcon, MatchAssetNote, MatchBuild } from "./MatchBuild";
 import PlayerIdentity from "./PlayerIdentity";
+import LiveGame from "./LiveGame";
 
 type ContentProps = {
   playerData: PlayerData | null;
@@ -103,7 +104,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 
   const [openMatchId, setOpenMatchId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [activeView, setActiveView] = useState<"matches" | "meta">("matches");
+  const [activeView, setActiveView] = useState<"matches" | "meta" | "live">("matches");
   const [metaStatus, setMetaStatus] = useState<MetaLoadStatus>("idle");
   const [queue, setQueue] = useState("");
   const [champion, setChampion] = useState("");
@@ -181,6 +182,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
           <button type="button" aria-pressed={activeView === "meta"} onClick={() => setActiveView("meta")}>
             Personal Meta{metaStatus === "loading" ? <span className="tab-status">Analyzing</span> : metaStatus === "ready" ? <span className="tab-status">Ready</span> : null}
           </button>
+          <button type="button" aria-pressed={activeView === "live"} onClick={() => setActiveView("live")}>Live Game</button>
         </nav>
         <div className="result-view-content" hidden={activeView !== "matches"}>
       <div className="player-matches">
@@ -303,6 +305,9 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
         </div>
         <div className="result-view-content" hidden={activeView !== "meta"}>
           <PersonalMeta puuid={playerData.puuid} region={playerData.region} onStatusChange={setMetaStatus} onPlayerClick={searchMatchPlayer} />
+        </div>
+        <div className="result-view-content" hidden={activeView !== "live"}>
+          <LiveGame puuid={playerData.puuid} region={playerData.region} visible={activeView === "live"} />
         </div>
       </div>
     </div>

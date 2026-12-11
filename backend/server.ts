@@ -19,8 +19,10 @@ import { getSimplifiedMatches } from "./getSimplifiedMatches.js";
 import { getLeaderboard } from "./getLeaderboard.js";
 import { getPersonalMeta } from "./personalMeta.js";
 import { getSummonerProfile, rankedQueue } from "./playerProfile.js";
+import { getLiveGame } from "./liveGame.js";
 import {
   leaderboardQuerySchema,
+  liveGameQuerySchema,
   matchesQuerySchema,
   parseRiotPayload,
   playerQuerySchema,
@@ -55,6 +57,7 @@ app.use(globalLimiter);
 app.use(
   cors({
     origin: allowedOrigins,
+    exposedHeaders: ["Retry-After"],
   })
 );
 app.use(express.json({ limit: "10kb" }));
@@ -80,6 +83,11 @@ const leaderboardLimiter = rateLimit({
   message: {
     error: "Too many leaderboard requests. Please try again later.",
   },
+});
+const liveGameLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 30,
+  message: { error: "Too many live game checks. Please try again later." },
 });
 const routingMap: Record<Region, string> = {
   NA: "americas",
@@ -339,6 +347,19 @@ app.get("/leaderboard", leaderboardLimiter, async (req, res) => {
 
     return res.json(responseBody);
   } catch (error: unknown) {
+    return sendRouteError(res, error);
+  }
+});
+
+app.get("/live-game", liveGameLimiter, async (req, res) => {
+  const query = liveGameQuerySchema.safeParse(req.query);
+  if (!query.success) return sendInvalidQuery(res, query.error.issues);
+  const { puuid, region } = query.data;
+  try {
+    const result = await getLiveGame(puuid, region, platformMap[region], riotFetch);
+    res.setHeader("Cache-Control", "no-store");
+    return res.json(result);
+  } catch (error) {
     return sendRouteError(res, error);
   }
 });

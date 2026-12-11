@@ -40,6 +40,7 @@ The application is public and read-only. It does not currently have user account
 - Protect the backend with CORS, Helmet, request limits, and route-specific rate limiting
 - Responsive layouts for desktop, tablet, and mobile
 - On-demand Personal Meta: champion-by-role statistics, comparisons, and games to review
+- Check whether a searched player is currently in a game, with the mode, estimated game time, teams and champions when available
 
 ## Personal Meta
 
@@ -142,9 +143,16 @@ The backend treats Riot responses as unknown data and validates them before tran
 - Riot Account API for Riot ID lookup
 - League API for ranked Solo/Duo entries and Challenger leaderboards
 - Match API for match IDs and match details
+- Spectator API for on-demand active-game status
 - Data Dragon and CommunityDragon assets for champion and ranked-emblem imagery
 
 ## API Routes
+
+### `GET /live-game`
+
+Checks an existing player's current game using `puuid` and `region`. The response contains an `active` or `not_found` status, game mode, approximate elapsed time, team and champion IDs, Riot IDs supplied by Riot, and check/refresh timestamps. Anonymous players remain anonymous, and observer credentials are never sent to the browser. The browser only requests this when the user presses the check or refresh button; it does not poll automatically. The displayed clock advances locally from the last check and does not guarantee that the game is still active. Champion names and portraits use Data Dragon.
+
+Successful checks and no-game results are cached in backend memory for 30 seconds; concurrent checks for the same player share a request. The route limits requests per IP, and Riot 429 responses are passed on with `Retry-After`. Cache entries are process-local and may disappear on restart or eviction. Deploy the backend before the frontend; no new environment variables are required.
 
 ### `GET /getPlayer`
 
