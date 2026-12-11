@@ -57,6 +57,22 @@ export const matchesQuerySchema = z.object({
   }),
 });
 
+export const liveGameQuerySchema = matchesQuerySchema.pick({ puuid: true, region: true });
+
+export const riotLiveGameSchema = z.object({
+  gameId: z.number().int().positive(),
+  gameQueueConfigId: nonNegativeInteger.nullish(),
+  gameMode: z.string().max(80).nullish(),
+  gameLength: z.number().finite().nullish(),
+  participants: z.array(z.object({
+    teamId: nonNegativeInteger,
+    championId: nonNegativeInteger,
+    puuid: z.string().min(1).nullish(),
+    riotId: z.string().max(100).nullish(),
+    bot: z.boolean().nullish(),
+  })).max(100).nullish(),
+});
+
 export const leaderboardQuerySchema = z.object({
   region: z
     .string({ error: "Invalid region" })

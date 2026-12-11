@@ -32,6 +32,22 @@ export async function getLatestDataDragonVersion(): Promise<string> {
   return (await getVersions())[0];
 }
 
+const championSchema = z.object({ data: z.record(z.string(), z.object({
+  key: z.string().regex(/^\d+$/), name: z.string(), image: z.object({ full: z.string().regex(/^[\w.-]+$/) }),
+})) });
+let championsPromise: Promise<Record<number, Asset>> | null = null;
+
+export function getChampionAssets(): Promise<Record<number, Asset>> {
+  if (!championsPromise) championsPromise = getLatestDataDragonVersion().then(async version => {
+    const base = `https://ddragon.leagueoflegends.com/cdn/${version}`;
+    const champions = championSchema.parse(await getJson(`${base}/data/en_US/champion.json`));
+    return Object.fromEntries(Object.values(champions.data).map(champion => [Number(champion.key), {
+      name: champion.name, image: `${base}/img/champion/${champion.image.full}`,
+    }]));
+  }).catch(error => { championsPromise = null; throw error; });
+  return championsPromise;
+}
+
 // Match versions include build numbers; Data Dragon versions are patch-based.
 export function getGameAssets(gameVersion?: string | null): Promise<GameAssets> {
   const patch = gameVersion?.match(/^(\d+\.\d+)\./)?.[1] ?? "latest";
