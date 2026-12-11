@@ -21,6 +21,66 @@ const report = (nextCount: number | null) => ({
   generatedAt: '2026-09-12T12:00:00.000Z', region: 'EUW', days: 90,
 });
 
+test('champion portraits load in overview, statistics and review games with image fallbacks', async ({ page }) => {
+  const data = report(null);
+  data.champions.push({ ...stats, champion: 'Wukong', role: 'MIDDLE', recent: recentStats, previous: earlierStats });
+  let analyses = 0;
+  await page.route('**/getPlayer?**', route => route.fulfill({ json: { puuid: 'Example', gameName: 'Example', gameTag: 'EUW', region: 'EUW', rankedSolo: null,
+    simplifiedMatches: [], pagination: { start: 0, count: 0, nextStart: 0, hasMore: false } } }));
+  await page.route('**/personal-meta?**', route => { analyses++; return route.fulfill({ json: data }); });
+  await page.route('https://ddragon.leagueoflegends.com/api/versions.json', route => route.fulfill({ json: ['16.24.1', '16.23.1', 'lolpatch_7.20'] }));
+  await page.route(/https:\/\/ddragon\.leagueoflegends\.com\/cdn\/.*\/img\/champion\/.*\.png$/, route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="blue"/></svg>',
+  }));
+  await page.route('**/img/champion/Zed.png', route => route.fulfill({ status: 404, body: '' }));
+  await page.goto(url);
+  await page.getByLabel('Riot ID').fill('Example#EUW');
+  await page.getByRole('button', { name: 'Search user' }).click();
+  await page.getByRole('button', { name: 'Personal Meta', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyze my ranked games' }).click();
+  const meta = page.locator('.personal-meta');
+  const featured = meta.locator('.meta-featured-champion');
+  const assertLoaded = async (selector: string) => {
+    const image = meta.locator(selector).first();
+    await image.scrollIntoViewIfNeeded();
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+    await expect(image).toBeVisible();
+  };
+  await assertLoaded('.meta-featured-champion img');
+  await expect(featured.locator('img')).toHaveAttribute('src', /\/16\.24\.1\/img\/champion\/Ahri\.png$/);
+  const missingZed = page.waitForResponse(response => response.url().endsWith('/img/champion/Zed.png'));
+  await meta.getByLabel('Champion').selectOption('Zed');
+  await missingZed;
+  await expect(featured.locator('img')).toHaveCount(0);
+  await expect(featured).toContainText('ZE');
+  await meta.getByLabel('Champion').selectOption('Wukong');
+  await assertLoaded('.meta-featured-champion img');
+  await expect(featured.locator('img')).toHaveAttribute('src', /\/MonkeyKing\.png$/);
+  await meta.getByRole('button', { name: 'Statistics', exact: true }).click();
+  await assertLoaded('.meta-table-champion img[alt="Ahri portrait"]');
+  await meta.getByLabel('Champion').selectOption('Ahri');
+  await meta.getByRole('button', { name: 'Improvement plan', exact: true }).click();
+  await meta.locator('.meta-review-game').first().getByRole('button', { name: 'Show players' }).click();
+  await assertLoaded('.meta-review-game .match-player img[alt="Ahri portrait"]');
+  expect(analyses).toBe(1);
+});
+
+test('Personal Meta champion portrait loads from live Data Dragon', async ({ page }) => {
+  test.skip(process.env.LIVE_DRAGON_TEST !== '1', 'Optional check requiring access to Riot Data Dragon');
+  await page.route('**/getPlayer?**', route => route.fulfill({ json: { puuid: 'Example', gameName: 'Example', gameTag: 'EUW', region: 'EUW', rankedSolo: null,
+    simplifiedMatches: [], pagination: { start: 0, count: 0, nextStart: 0, hasMore: false } } }));
+  await page.route('**/personal-meta?**', route => route.fulfill({ json: report(null) }));
+  await page.goto(url);
+  await page.getByLabel('Riot ID').fill('Example#EUW');
+  await page.getByRole('button', { name: 'Search user' }).click();
+  await page.getByRole('button', { name: 'Personal Meta', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyze my ranked games' }).click();
+  const image = page.locator('.meta-featured-champion img');
+  await image.scrollIntoViewIfNeeded({ timeout: 20000 });
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0), { timeout: 20000 }).toBe(true);
+  await expect(image).toBeVisible();
+});
+
 test('older-only picks stay reviewable and support farming is not flagged', async ({ page }) => {
   const data = report(null);
   data.roles = [{ ...stats, role: 'MIDDLE' }, { ...stats, role: 'UTILITY' }];

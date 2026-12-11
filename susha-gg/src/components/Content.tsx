@@ -3,6 +3,8 @@ import { getMatchesRequest } from "../api/getMatches";
 import { useState } from "react";
 import RankedSoloCard from "./RankedSoloCard";
 import PersonalMeta, { type MetaLoadStatus } from "./PersonalMeta";
+import { ChampionIcon, MatchAssetNote, MatchBuild } from "./MatchBuild";
+import PlayerIdentity from "./PlayerIdentity";
 
 type ContentProps = {
   playerData: PlayerData | null;
@@ -32,6 +34,9 @@ type TeamProps = {
   players: MatchPlayer[];
   won: boolean | undefined;
   searchedPlayerPuuid: string;
+  version?: string | null;
+  duration: number;
+  maxDamage: number;
   onPlayerClick: (gameName: string, gameTag: string) => void;
 };
 
@@ -40,6 +45,9 @@ function MatchTeam({
   players,
   won,
   searchedPlayerPuuid,
+  version,
+  duration,
+  maxDamage,
   onPlayerClick,
 }: TeamProps) {
   return (
@@ -51,8 +59,6 @@ function MatchTeam({
 
       {players.map((player) => {
         const isSearchedPlayer = player.puuid === searchedPlayerPuuid;
-        const championImage =
-          `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${player.champion}.png`;
         const displayName = player.gameName
           ? player.gameName.length > 12
             ? `${player.gameName.slice(0, 12)}...`
@@ -64,12 +70,13 @@ function MatchTeam({
             className={`match-player${isSearchedPlayer ? " searched-player" : ""}`}
             key={player.puuid}
           >
-            <img src={championImage} alt={player.champion} />
+            <ChampionIcon champion={player.champion} version={version} />
             <div className="match-player-identity">
               <button
                 type="button"
                 className="player-name"
                 title={`${player.gameName}#${player.gameTag}`}
+                disabled={!player.gameName || !player.gameTag}
                 onClick={() => onPlayerClick(player.gameName, player.gameTag)}
               >
                 {displayName}
@@ -81,7 +88,10 @@ function MatchTeam({
             <span className="team-kda">
               {player.kills} / {player.deaths} / {player.assists}
             </span>
-            <span className="team-cs">{player.cs} CS</span>
+            <span className="team-cs">{player.cs} CS{duration > 0 ? ` · ${(player.cs / (duration / 60)).toFixed(1)}/m` : ""}</span>
+            <div className="match-player-details"><MatchBuild player={player} version={version} full />
+              <div className="player-damage"><span>Damage to champions: {player.damage == null ? "Unavailable" : player.damage.toLocaleString()}</span>{player.damage != null && <span className="damage-track" aria-hidden="true"><span style={{ width: `${maxDamage > 0 ? player.damage / maxDamage * 100 : 0}%` }} /></span>}</div>
+            </div>
           </div>
         );
       })}
@@ -157,16 +167,9 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
   return (
     <div className="content-container">
       <div className="player-info">
-        <div className="player-identity">
-          <span className="section-label">Current player</span>
-          <h1>{playerData.gameName}</h1>
-          <p>
-            #{playerData.gameTag}
-            <span className="region-badge">{playerData.region}</span>
-          </p>
-        </div>
+        <PlayerIdentity player={playerData} />
 
-        <RankedSoloCard rankedSolo={playerData.rankedSolo}/>
+        <RankedSoloCard rankedSolo={playerData.rankedSolo} rankedFlex={playerData.rankedFlex} matches={matches} />
         <button className="meta-entry" type="button" onClick={() => setActiveView("meta")}>
           <span><span className="section-label">Personal Meta</span>Explore your results and find games to review.</span>
           <strong>{metaStatus === "loading" ? "Analyzing…" : metaStatus === "ready" ? "Ready" : metaStatus === "partial" ? "Continue" : "Explore"}<span aria-hidden="true">→</span></strong>
@@ -203,9 +206,6 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
   {visibleMatches.map((match) => {
     const searchedPlayer = match.searchedPlayer;
 
-    const imageLink =
-      `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${searchedPlayer.champion}.png`;
-
     const isOpen = openMatchId === match.matchId;
     const blueTeam = match.players.filter(
       (player) => player.teamId === 100
@@ -216,6 +216,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 
     const blueTeamWon = blueTeam[0]?.win;
     const redTeamWon = redTeam[0]?.win;
+    const maxDamage = Math.max(0, ...match.players.map(player => player.damage ?? 0));
 
     return (
       <article
@@ -224,13 +225,13 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
       >
         <div className="match-card">
           <div className="champion-info">
-            <img src={imageLink} alt={searchedPlayer.champion} />
+            <ChampionIcon champion={searchedPlayer.champion} version={match.gameVersion} />
             <div>
               <span className="match-result">
                 {searchedPlayer.win ? "Victory" : "Defeat"}
               </span>
               <h3>{searchedPlayer.champion}</h3>
-              <span className="queue-name">{getQueueLabel(match.queueId)}</span>
+              <span className="queue-name">{getQueueLabel(match.queueId)}{match.playedAt != null ? ` · ${new Date(match.playedAt).toLocaleDateString()}` : ""}</span>
             </div>
           </div>
 
@@ -241,29 +242,35 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 
           <dl className="match-stats">
             <div><dt>Role</dt><dd>{searchedPlayer.role || "—"}</dd></div>
-            <div><dt>CS</dt><dd>{searchedPlayer.cs}</dd></div>
+            <div><dt>CS</dt><dd>{searchedPlayer.cs}{match.duration > 0 ? ` · ${(searchedPlayer.cs / (match.duration / 60)).toFixed(1)}/m` : ""}</dd></div>
             <div><dt>Duration</dt><dd>{Math.floor(match.duration / 60)}m</dd></div>
           </dl>
 
           <button
             className="btn-show"
             type="button"
+            aria-expanded={isOpen}
             onClick={() =>
               setOpenMatchId(isOpen ? null : match.matchId)
             }
           >
-            {isOpen ? "Hide players" : "Show players"}
+            {isOpen ? "Hide details" : "Match details"}
             <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
           </button>
         </div>
+        <div className="match-card-build"><span className="build-label">End-of-game build</span><MatchBuild player={searchedPlayer} version={match.gameVersion} /><MatchAssetNote version={match.gameVersion} /></div>
 
         {isOpen && (
+          <div className="match-details"><p className="match-overview">{getQueueLabel(match.queueId)} · {match.playedAt != null ? new Date(match.playedAt).toLocaleDateString() : "Date unavailable"} · {Math.floor(match.duration / 60)}m {match.duration % 60}s · {match.gameVersion ? `Patch ${match.gameVersion.split(".").slice(0, 2).join(".")}` : "Patch unavailable"}<br />Damage bars are relative to the highest champion damage in this match.</p>
           <div className="match-players">
             <MatchTeam
               title="Blue Team"
               players={blueTeam}
               won={blueTeamWon}
               searchedPlayerPuuid={searchedPlayer.puuid}
+              version={match.gameVersion}
+              duration={match.duration}
+              maxDamage={maxDamage}
               onPlayerClick={searchMatchPlayer}
             />
             <MatchTeam
@@ -271,9 +278,12 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
               players={redTeam}
               won={redTeamWon}
               searchedPlayerPuuid={searchedPlayer.puuid}
+              version={match.gameVersion}
+              duration={match.duration}
+              maxDamage={maxDamage}
               onPlayerClick={searchMatchPlayer}
             />
-          </div>
+          </div></div>
         )}
       </article>
     );

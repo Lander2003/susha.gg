@@ -18,6 +18,7 @@ import {
 import { getSimplifiedMatches } from "./getSimplifiedMatches.js";
 import { getLeaderboard } from "./getLeaderboard.js";
 import { getPersonalMeta } from "./personalMeta.js";
+import { getSummonerProfile, rankedQueue } from "./playerProfile.js";
 import {
   leaderboardQuerySchema,
   matchesQuerySchema,
@@ -225,33 +226,13 @@ app.get("/getPlayer", getPlayerLimiter, async (req, res) => {
 
     const puuid = accountData.puuid;
 
-    let rankedSolo = null;
-
-    const rankedData = parseRiotPayload(
-      riotLeagueEntriesSchema,
-      await riotFetch(
-        `https://${platformRegion}.api.riotgames.com/lol/league/v4/entries/by-puuid/${encodeURIComponent(
-          puuid
-        )}`,
-        "ranked"
-      ),
-      "ranked"
-    );
-
-    const soloQueue = rankedData.find(
-      (queue) => queue.queueType === "RANKED_SOLO_5x5"
-    );
-
-    rankedSolo = soloQueue
-      ? {
-          tier: soloQueue.tier,
-          rank: soloQueue.rank,
-          lp: soloQueue.leaguePoints,
-          wins: soloQueue.wins,
-          losses: soloQueue.losses,
-          totalGames: soloQueue.wins + soloQueue.losses,
-        }
-      : null;
+    const [rankedPayload, profile] = await Promise.all([
+      riotFetch(`https://${platformRegion}.api.riotgames.com/lol/league/v4/entries/by-puuid/${encodeURIComponent(puuid)}`, "ranked"),
+      getSummonerProfile(puuid, region, platformRegion, riotFetch),
+    ]);
+    const rankedData = parseRiotPayload(riotLeagueEntriesSchema, rankedPayload, "ranked");
+    const rankedSolo = rankedQueue(rankedData, "RANKED_SOLO_5x5");
+    const rankedFlex = rankedQueue(rankedData, "RANKED_FLEX_SR");
 
     const start = 0;
     const count = 5;
@@ -270,6 +251,8 @@ app.get("/getPlayer", getPlayerLimiter, async (req, res) => {
       gameTag,
       region,
       rankedSolo,
+      rankedFlex,
+      profile,
       simplifiedMatches,
       pagination: {
         start,

@@ -79,6 +79,11 @@ export const riotAccountIdentitySchema = riotAccountSchema.extend({
   tagLine: z.string().min(1),
 });
 
+export const riotSummonerProfileSchema = z.object({
+  profileIconId: nonNegativeInteger,
+  summonerLevel: nonNegativeInteger,
+});
+
 export const riotLeagueEntriesSchema = z.array(
   z.object({
     queueType: z.string(),
@@ -107,6 +112,17 @@ const riotParticipantSchema = z.object({
   totalDamageDealtToChampions: nonNegativeInteger.optional(),
   visionScore: nonNegativeInteger.optional(),
   gameEndedInEarlySurrender: z.boolean().optional(),
+  item0: nonNegativeInteger.nullish(), item1: nonNegativeInteger.nullish(),
+  item2: nonNegativeInteger.nullish(), item3: nonNegativeInteger.nullish(),
+  item4: nonNegativeInteger.nullish(), item5: nonNegativeInteger.nullish(), item6: nonNegativeInteger.nullish(),
+  summoner1Id: nonNegativeInteger.nullish(), summoner2Id: nonNegativeInteger.nullish(),
+  perks: z.object({
+    styles: z.array(z.object({
+      description: z.string(), style: nonNegativeInteger,
+      selections: z.array(z.object({ perk: nonNegativeInteger })),
+    })).nullish(),
+    statPerks: z.object({ offense: nonNegativeInteger.nullish(), flex: nonNegativeInteger.nullish(), defense: nonNegativeInteger.nullish() }).nullish(),
+  }).nullish(),
 });
 
 export const riotMatchIdsSchema = z.array(z.string().min(1));

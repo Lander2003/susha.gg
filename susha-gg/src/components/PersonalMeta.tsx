@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPersonalMeta, type MetaReport } from "../api/personalMeta";
+import { getLatestDataDragonVersion } from "../api/gameAssets";
 
 const roleName = (role: string | null) => ({ TOP: "Top", JUNGLE: "Jungle", MIDDLE: "Mid", BOTTOM: "Bot", UTILITY: "Support" }[role ?? ""] ?? "Unknown");
 const value = (n: number | null, suffix = "") => n === null ? "—" : `${n}${suffix}`;
@@ -13,16 +14,18 @@ const championAssetNames: Record<string, string> = {
   "Kog'Maw": "KogMaw", LeBlanc: "Leblanc", "Nunu & Willump": "Nunu", "Rek'Sai": "RekSai",
   "Renata Glasc": "Renata", "Vel'Koz": "Velkoz", Wukong: "MonkeyKing",
 };
-function ChampionPortrait({ champion, className }: { champion: string; className: string }) {
-  const [failed, setFailed] = useState(false);
+function ChampionPortrait({ champion, className, version }: { champion: string; className: string; version: string | null }) {
+  const [loadedUrl, setLoadedUrl] = useState("");
+  const [failedUrl, setFailedUrl] = useState("");
   const assetName = championAssetNames[champion] ?? champion.replace(/[^a-zA-Z0-9]/g, "");
+  const url = version ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${encodeURIComponent(assetName)}.png` : "";
   return <span className={`${className} champion-portrait`}>
     <span className="champion-portrait-fallback" aria-hidden="true">{champion.slice(0, 2).toUpperCase()}</span>
-    {!failed && <img className="is-loaded" src={`https://ddragon.leagueoflegends.com/cdn/latest/img/champion/${assetName}.png`} alt={`${champion} portrait`} loading="lazy" onError={() => setFailed(true)} />}
+    {url && failedUrl !== url && <img className={loadedUrl === url ? "is-loaded" : ""} src={url} alt={`${champion} portrait`} loading="lazy" onLoad={() => setLoadedUrl(url)} onError={() => setFailedUrl(url)} />}
   </span>;
 }
 
-function ReviewCard({ game, puuid, onPlayerClick }: { game: ReviewGame; puuid: string; onPlayerClick: (name: string, tag: string) => void }) {
+function ReviewCard({ game, puuid, version, onPlayerClick }: { game: ReviewGame; puuid: string; version: string | null; onPlayerClick: (name: string, tag: string) => void }) {
   const [open, setOpen] = useState(false);
   return <article className={`meta-review-game ${game.win ? "is-win" : "is-loss"}`}>
     <div className="meta-review-summary">
@@ -36,7 +39,7 @@ function ReviewCard({ game, puuid, onPlayerClick }: { game: ReviewGame; puuid: s
       return <section className={`team-section ${team[0]?.win ? "team-won" : "team-lost"}`} key={teamId}>
         <header className="team-heading"><h3>{teamId === 100 ? "Blue Team" : "Red Team"}</h3><span>{team.length ? team[0].win ? "Victory" : "Defeat" : "No data"}</span></header>
         {team.map(player => <div className={`match-player${player.puuid === puuid ? " searched-player" : ""}`} key={player.puuid}>
-          <ChampionPortrait key={player.champion} champion={player.champion} className="meta-table-portrait" />
+          <ChampionPortrait key={player.champion} champion={player.champion} className="meta-table-portrait" version={version} />
           <div className="match-player-identity"><button type="button" className="player-name" disabled={!player.gameName || !player.gameTag} onClick={() => onPlayerClick(player.gameName, player.gameTag)}>{player.gameName || "Guest"}</button>{player.puuid === puuid && <span className="searched-player-label">Searched</span>}</div>
           <span className="team-kda">{player.kills} / {player.deaths} / {player.assists}</span><span className="team-cs">{player.cs} CS</span>
         </div>)}
@@ -52,9 +55,17 @@ export default function PersonalMeta({ puuid, region, onStatusChange, onPlayerCl
   const [selectedChampion, setSelectedChampion] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [championVersion, setChampionVersion] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => { onStatusChange?.(loading ? "loading" : !report ? "idle" : report.nextCount !== null ? "partial" : "ready"); }, [loading, onStatusChange, report]);
+  const hasReport = report !== null;
+  useEffect(() => {
+    if (!hasReport) return;
+    let active = true;
+    getLatestDataDragonVersion().then(version => { if (active) setChampionVersion(version); }).catch(() => {});
+    return () => { active = false; };
+  }, [hasReport]);
 
   async function analyze() {
     if (loading) return;
@@ -93,11 +104,11 @@ export default function PersonalMeta({ puuid, region, onStatusChange, onPlayerCl
         <div className="meta-selection"><label>Role<select value={role} onChange={event => { setSelectedRole(event.target.value); setSelectedChampion(null); }}>{roles.map(r => <option key={r.role} value={r.role}>{roleName(r.role)} · {r.games} games</option>)}</select></label>
           <label>Champion<select value={champion?.champion ?? ""} onChange={event => setSelectedChampion(event.target.value)}>{choices.map(c => <option key={c.champion} value={c.champion}>{c.champion} · {c.games} games</option>)}</select></label></div>
         <div className="meta-tabs" aria-label="Analysis views">{tabs.map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</div>
-        {champion && tab === "Overview" && <><div className="meta-direction"><ChampionPortrait key={champion.champion} champion={champion.champion} className="meta-featured-champion" /><div><span className="section-label">Selected champion · {roleName(role)}</span><h3>{champion.champion}: {champion.wins} wins in {champion.games} games</h3><p>{value(champion.winRate, "%")} win rate in this sample. Matchups, teams and patch changes can affect results; this is not a prediction of future games.</p></div></div>
+        {champion && tab === "Overview" && <><div className="meta-direction"><ChampionPortrait key={champion.champion} champion={champion.champion} className="meta-featured-champion" version={championVersion} /><div><span className="section-label">Selected champion · {roleName(role)}</span><h3>{champion.champion}: {champion.wins} wins in {champion.games} games</h3><p>{value(champion.winRate, "%")} win rate in this sample. Matchups, teams and patch changes can affect results; this is not a prediction of future games.</p></div></div>
           <dl className="meta-stats meta-selected-stats"><div><dt>Games</dt><dd>{champion.games}</dd></div><div><dt>Win rate</dt><dd>{value(champion.winRate, "%")}</dd></div><div><dt>Deaths/game</dt><dd>{value(champion.deathsPerGame)}</dd></div><div><dt>CS/min</dt><dd>{value(champion.csPerMinute)}</dd></div></dl>
           <p className="meta-method">{champion.games < 10 ? "This is a small sample; treat the numbers as a starting point, not a verdict." : "These numbers describe only the analyzed games, not your whole season."}</p></>}
         {tab === "Statistics" && <><dl className="meta-stats"><div><dt>Win rate in analysis</dt><dd>{value(report.overall.winRate, "%")}</dd></div><div><dt>Latest {report.recent.games} games</dt><dd>{value(report.recent.winRate, "%")}</dd></div><div><dt>Earlier {report.previous.games} games</dt><dd>{value(report.previous.winRate, "%")}</dd></div><div><dt>Most-played role</dt><dd>{roleName(report.primaryRole)}</dd></div></dl>
-          <div className="meta-table-wrap"><table className="meta-table"><caption>Results by champion and role · recent covers up to 20 games overall</caption><thead><tr><th scope="col">Champion / role</th><th scope="col">Games</th><th scope="col">W / L</th><th scope="col">Win rate</th><th scope="col">Recent W / L</th><th scope="col">KDA</th><th scope="col">CS/min</th><th scope="col">KP</th></tr></thead><tbody>{report.champions.map(c => <tr key={`${c.champion}:${c.role}`}><th scope="row">{c.champion} · {roleName(c.role)}</th><td>{c.games}</td><td>{c.wins} / {c.losses}</td><td>{value(c.winRate, "%")}</td><td>{c.recent.games ? `${c.recent.wins} / ${c.recent.losses}` : "—"}</td><td>{value(c.kda)}</td><td>{value(c.csPerMinute)}</td><td>{value(c.killParticipation, "%")}</td></tr>)}</tbody></table></div>
+          <div className="meta-table-wrap"><table className="meta-table"><caption>Results by champion and role · recent covers up to 20 games overall</caption><thead><tr><th scope="col">Champion / role</th><th scope="col">Games</th><th scope="col">W / L</th><th scope="col">Win rate</th><th scope="col">Recent W / L</th><th scope="col">KDA</th><th scope="col">CS/min</th><th scope="col">KP</th></tr></thead><tbody>{report.champions.map(c => <tr key={`${c.champion}:${c.role}`}><th scope="row"><span className="meta-table-champion"><ChampionPortrait champion={c.champion} className="meta-table-portrait" version={championVersion} /><span>{c.champion} · {roleName(c.role)}</span></span></th><td>{c.games}</td><td>{c.wins} / {c.losses}</td><td>{value(c.winRate, "%")}</td><td>{c.recent.games ? `${c.recent.wins} / ${c.recent.losses}` : "—"}</td><td>{value(c.kda)}</td><td>{value(c.csPerMinute)}</td><td>{value(c.killParticipation, "%")}</td></tr>)}</tbody></table></div>
           <div className="meta-table-wrap"><table className="meta-table"><caption>Results by role</caption><thead><tr><th scope="col">Role</th><th scope="col">Games</th><th scope="col">Win rate</th><th scope="col">Deaths/game</th><th scope="col">CS/min</th><th scope="col">Vision/min</th><th scope="col">Damage/min</th><th scope="col">Gold/min</th></tr></thead><tbody>{report.roles.map(r => <tr key={r.role}><th scope="row">{roleName(r.role)}</th><td>{r.games}</td><td>{value(r.winRate, "%")}</td><td>{value(r.deathsPerGame)}</td><td>{value(r.csPerMinute)}</td><td>{value(r.visionPerMinute)}</td><td>{value(r.damagePerMinute)}</td><td>{value(r.goldPerMinute)}</td></tr>)}</tbody></table></div>
           <p className="meta-method">KDA combines kills and assists for every death. KP is the percentage of your team’s kills you helped secure. A dash means the value was unavailable.</p></>}
         {champion && tab === "Improvement plan" && <><div className="meta-comparison"><h3>{champion.champion} in {roleName(role)}: patterns to investigate</h3>
@@ -108,7 +119,7 @@ export default function PersonalMeta({ puuid, region, onStatusChange, onPlayerCl
             {!deathRise && !csDrop && <p>No large change in these measures met our review thresholds. You can still explore your recent games below.</p>}</> : <p>Not enough games for a comparison yet: {champion.recent.games} recent and {champion.previous.games} earlier. We need at least five in each group on this champion and role.</p>}
           <p className="meta-method">These are patterns, not proof of mistakes or why a game was won or lost.</p></div>
           <div className="meta-review"><h3>Games to review</h3><p className="meta-method">{deathRise ? "Recent games with the most deaths in the comparison above." : csDrop ? "Recent games with the lowest CS per minute in the comparison above." : recentGames.length ? "Your latest games on this champion and role; these were not selected as mistakes." : "No games on this champion and role in your latest 20 eligible matches. Here are earlier games from the analyzed sample."} {" "}Open the players to explore the match; review the replay in the League client for context.</p>
-            {reviewGames.length ? reviewGames.map(game => <ReviewCard key={game.matchId} game={game} puuid={puuid} onPlayerClick={onPlayerClick} />) : <p className="meta-empty">No games on this champion and role in your latest 20 eligible matches. Choose another combination to see recent games.</p>}</div></>}
+            {reviewGames.length ? reviewGames.map(game => <ReviewCard key={game.matchId} game={game} puuid={puuid} version={championVersion} onPlayerClick={onPlayerClick} />) : <p className="meta-empty">No games on this champion and role in your latest 20 eligible matches. Choose another combination to see recent games.</p>}</div></>}
       </>}
       <details className="meta-rules"><summary>How this analysis works</summary><p>Recent and earlier groups do not overlap. They are split across all eligible games first, then filtered to the selected champion and role. Comparisons need five games in each group. We flag an increase of at least one death per game or a drop of at least 0.7 CS/min; farming prompts are not shown for support.</p><p>These fixed thresholds are prompts for review, not measures of skill or guarantees. Small samples, different opponents, game lengths and patches can change the results.</p></details>
     </>}

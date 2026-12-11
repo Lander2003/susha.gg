@@ -2,6 +2,7 @@ export type RiotOperation =
   | "account"
   | "account-name"
   | "ranked"
+  | "summoner"
   | "match-list"
   | "match-detail"
   | "leaderboard";
