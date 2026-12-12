@@ -28,6 +28,9 @@ The application is public and read-only. It does not currently have user account
 - Display ranked Solo/Duo tier, division, LP, wins, losses, games, and win rate
 - Show the player's profile icon and summoner level, a compact Ranked Flex summary, and recent Solo/Duo results among loaded matches
 - View paginated recent match history with champion, queue, role, KDA, CS, and duration
+- Explore Daily Sessions grouped by local date, with results, playtime, queue breakdown and champion counts for loaded matches; filters and expanded match details reuse match history
+- Write daily notes stored locally in the current browser for each player, region and date; notes do not sync across devices and can be lost when site data is cleared
+- Save games for review with optional notes and reviewed status; snapshots are stored locally per player and region, with full details available when the match is loaded
 - See each player's end-of-game items, summoner spells and runes, plus damage and CS/min in expanded match details
 - Distinguish victories and defeats with restrained result styling
 - Expand a match to inspect both teams and participant statistics
