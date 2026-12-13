@@ -6,6 +6,9 @@ import PersonalMeta, { type MetaLoadStatus } from "./PersonalMeta";
 import { ChampionIcon, MatchAssetNote, MatchBuild } from "./MatchBuild";
 import PlayerIdentity from "./PlayerIdentity";
 import LiveGame from "./LiveGame";
+import DailyNote from "./DailyNote";
+import ReviewList, { ReviewNote } from "./ReviewList";
+import { useReviewList } from "./useReviewList";
 
 type ContentProps = {
   playerData: PlayerData | null;
@@ -18,6 +21,42 @@ type ContentProps = {
 };
 
 type MatchPlayer = PlayerData["simplifiedMatches"][number]["players"][number];
+type Match = PlayerData["simplifiedMatches"][number];
+
+function groupByLocalDay(matches: Match[]) {
+  const groups = new Map<string, { date: Date | null; matches: Match[] }>();
+  for (const match of matches) {
+    const date = match.playedAt != null ? new Date(match.playedAt) : null;
+    const valid = date && Number.isFinite(date.getTime()) ? date : null;
+    const key = valid ? `${valid.getFullYear()}-${valid.getMonth()}-${valid.getDate()}` : "unknown";
+    const group = groups.get(key) ?? { date: valid, matches: [] };
+    group.matches.push(match);
+    groups.set(key, group);
+  }
+  return [...groups.entries()].sort(([, a], [, b]) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
+}
+
+function DailySummary({ date, matches, expanded, onToggle, puuid, region, day }: { date: Date | null; matches: Match[]; expanded: boolean; onToggle: () => void; puuid: string; region: string; day: string }) {
+  const wins = matches.filter(match => match.searchedPlayer.win).length;
+  const duration = Math.floor(matches.reduce((total, match) => total + match.duration, 0) / 60);
+  const championCounts = new Map<string, { count: number; version: string | null | undefined }>();
+  const queueCounts = new Map<number, number>();
+  for (const match of matches) {
+    queueCounts.set(match.queueId, (queueCounts.get(match.queueId) ?? 0) + 1);
+    const name = match.searchedPlayer.champion;
+    const current = championCounts.get(name);
+    championCounts.set(name, { count: (current?.count ?? 0) + 1, version: current?.version ?? match.gameVersion });
+  }
+  return <header className="daily-summary">
+    <div className="daily-summary-heading"><h3>{date ? date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }) : "Date unavailable"}</h3>
+      <span>{matches.length} loaded {matches.length === 1 ? "game" : "games"}</span></div>
+    <div className="daily-summary-stats"><strong>{wins}W / {matches.length - wins}L</strong><span>{Math.round(wins / matches.length * 100)}% win rate</span><span>{Math.floor(duration / 60) > 0 ? `${Math.floor(duration / 60)}h ` : ""}{duration % 60}m playtime</span></div>
+    <p className="daily-queues">{[...queueCounts.entries()].map(([id, count]) => `${count} ${getQueueLabel(id)}`).join(" · ")}</p>
+    <div className="daily-champions" aria-label="Champions played">{[...championCounts.entries()].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0])).map(([name, data]) => <span className="daily-champion" key={name}><ChampionIcon champion={name} version={data.version} /><span>{name} <strong>×{data.count}</strong></span></span>)}</div>
+    <button className="daily-toggle" type="button" aria-expanded={expanded} onClick={onToggle}>{expanded ? "Hide games" : "Show games"} <span aria-hidden="true">{expanded ? "−" : "+"}</span></button>
+    {date && <DailyNote puuid={puuid} region={region} day={day} />}
+  </header>;
+}
 
 function getQueueLabel(queueId: number) {
   if (queueId === 420) return "Ranked Solo";
@@ -104,12 +143,15 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
 
   const [openMatchId, setOpenMatchId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [activeView, setActiveView] = useState<"matches" | "meta" | "live">("matches");
+  const [activeView, setActiveView] = useState<"matches" | "sessions" | "meta" | "live">("matches");
+  const [openDays, setOpenDays] = useState<Set<string>>(() => new Set());
   const [metaStatus, setMetaStatus] = useState<MetaLoadStatus>("idle");
   const [queue, setQueue] = useState("");
   const [champion, setChampion] = useState("");
   const [role, setRole] = useState("");
   const [result, setResult] = useState("");
+  const [noteMatchId, setNoteMatchId] = useState<string | null>(null);
+  const review = useReviewList(playerData?.puuid ?? "", playerData?.region ?? "");
   async function searchMatchPlayer(
   gameName: string,
   gameTag: string
@@ -162,6 +204,21 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
     (!result || (result === "win") === match.searchedPlayer.win)
   );
   const hasFilters = Boolean(queue || champion || role || result);
+  const dailyGroups = groupByLocalDay(visibleMatches);
+  const loadedIds = new Set(matches.map(match => match.matchId));
+  function renderSavedDetails(id: string) {
+    const match = matches.find(item => item.matchId === id);
+    if (!match || !playerData) return null;
+    const blueTeam = match.players.filter(player => player.teamId === 100);
+    const redTeam = match.players.filter(player => player.teamId === 200);
+    const maxDamage = Math.max(0, ...match.players.map(player => player.damage ?? 0));
+    return <><div className="match-card-build"><span className="build-label">End-of-game build</span><MatchBuild player={match.searchedPlayer} version={match.gameVersion} /><MatchAssetNote version={match.gameVersion} /></div>
+      <div className="match-players">{[blueTeam, redTeam].map((team, index) => <MatchTeam key={index} title={index === 0 ? "Blue Team" : "Red Team"} players={team} won={team[0]?.win} searchedPlayerPuuid={playerData.puuid} version={match.gameVersion} duration={match.duration} maxDamage={maxDamage} onPlayerClick={searchMatchPlayer} />)}</div></>;
+  }
+  const displayGroups = activeView === "sessions" ? dailyGroups : [["all", { date: null, matches: visibleMatches }] as const];
+  function toggleDay(key: string) {
+    setOpenDays(previous => { const next = new Set(previous); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  }
   function clearFilters() {
     setQueue(""); setChampion(""); setRole(""); setResult("");
   }
@@ -179,17 +236,18 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
       <div className="result-main">
         <nav className="result-view-tabs" aria-label="Player result views">
           <button type="button" aria-pressed={activeView === "matches"} onClick={() => setActiveView("matches")}>Match history</button>
+          <button type="button" aria-pressed={activeView === "sessions"} onClick={() => setActiveView("sessions")}>Daily Sessions</button>
           <button type="button" aria-pressed={activeView === "meta"} onClick={() => setActiveView("meta")}>
             Personal Meta{metaStatus === "loading" ? <span className="tab-status">Analyzing</span> : metaStatus === "ready" ? <span className="tab-status">Ready</span> : null}
           </button>
           <button type="button" aria-pressed={activeView === "live"} onClick={() => setActiveView("live")}>Live Game</button>
         </nav>
-        <div className="result-view-content" hidden={activeView !== "matches"}>
+        <div className="result-view-content" hidden={activeView !== "matches" && activeView !== "sessions"}>
       <div className="player-matches">
         <div className="matches-heading">
           <div>
             <span className="section-label">Performance</span>
-            <h2>Recent matches</h2>
+            <h2>{activeView === "sessions" ? "Daily Sessions" : "Recent matches"}</h2>
           </div>
           <span>{playerData.simplifiedMatches.length} loaded</span>
         </div>
@@ -205,8 +263,13 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
         </div>}
   {matches.length === 0 && <p className="match-filter-empty">No matches found for this player.</p>}
   {matches.length > 0 && visibleMatches.length === 0 && <p className="match-filter-empty">No loaded matches match these filters. {playerData.pagination.hasMore ? "Try loading more matches or clearing the filters." : "Try clearing the filters."}</p>}
-  {visibleMatches.map((match) => {
+  {review.error && <p role="alert" className="error-message">{review.error}</p>}
+  {activeView === "sessions" && visibleMatches.length > 0 && <p className="daily-note">Grouped by game start date in your local time zone. Summaries cover loaded{hasFilters ? ", filtered" : ""} games only; a day may be incomplete.</p>}
+  {displayGroups.map(([key, group]) => <section className={activeView === "sessions" ? "daily-group" : undefined} key={key} aria-label={activeView === "sessions" ? group.date ? `Matches on ${group.date.toLocaleDateString()}` : "Matches with unavailable dates" : undefined}>
+    {activeView === "sessions" && <DailySummary date={group.date} matches={group.matches} expanded={openDays.has(key)} onToggle={() => toggleDay(key)} puuid={playerData.puuid} region={playerData.region} day={key} />}
+    {(activeView === "matches" || openDays.has(key)) && group.matches.map((match) => {
     const searchedPlayer = match.searchedPlayer;
+    const saved = review.games.find(game => game.matchId === match.matchId);
 
     const isOpen = openMatchId === match.matchId;
     const blueTeam = match.players.filter(
@@ -261,6 +324,9 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
           </button>
         </div>
         <div className="match-card-build"><span className="build-label">End-of-game build</span><MatchBuild player={searchedPlayer} version={match.gameVersion} /><MatchAssetNote version={match.gameVersion} /></div>
+        <div className="match-review-action"><button type="button" onClick={() => { if (saved || review.add(match)) setNoteMatchId(noteMatchId === match.matchId ? null : match.matchId); }}>{saved ? "Saved · Edit note" : "Save for review"}</button>
+          {noteMatchId === match.matchId && saved && <ReviewNote key={match.matchId} initial={saved.note} onSave={note => review.update(match.matchId, { note })} onCancel={() => setNoteMatchId(null)} />}
+        </div>
 
         {isOpen && (
           <div className="match-details"><p className="match-overview">{getQueueLabel(match.queueId)} · {match.playedAt != null ? new Date(match.playedAt).toLocaleDateString() : "Date unavailable"} · {Math.floor(match.duration / 60)}m {match.duration % 60}s · {match.gameVersion ? `Patch ${match.gameVersion.split(".").slice(0, 2).join(".")}` : "Patch unavailable"}<br />Damage bars are relative to the highest champion damage in this match.</p>
@@ -289,7 +355,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
         )}
       </article>
     );
-  })}
+  })}</section>)}
 
   {playerData.pagination.hasMore && (
     <button
@@ -305,6 +371,7 @@ export default function Content({ playerData, updateData, searchPlayer }: Conten
         </div>
         <div className="result-view-content" hidden={activeView !== "meta"}>
           <PersonalMeta puuid={playerData.puuid} region={playerData.region} onStatusChange={setMetaStatus} onPlayerClick={searchMatchPlayer} />
+          <ReviewList games={review.games} error={review.error} loadedIds={loadedIds} queueLabel={getQueueLabel} update={review.update} remove={review.remove} renderDetails={renderSavedDetails} />
         </div>
         <div className="result-view-content" hidden={activeView !== "live"}>
           <LiveGame puuid={playerData.puuid} region={playerData.region} visible={activeView === "live"} />
